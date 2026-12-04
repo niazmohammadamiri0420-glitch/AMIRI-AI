@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101a33">
+<title>AMIRI AI</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#0b1224;color:#f4f6ff;
+ font-family:Arial,sans-serif
+}
+header{
+ padding:22px;background:#121f3e;
+ border-bottom:1px solid #26385f
+}
+h1{margin:0;color:#8db7ff}
+main{max-width:800px;margin:auto;padding:18px}
+.card{
+ background:#14213e;border:1px solid #2b416b;
+ border-radius:16px;padding:16px;margin:14px 0
+}
+textarea,input{
+ width:100%;background:#0c1730;color:white;
+ border:1px solid #344c79;border-radius:10px;
+ padding:12px;font-size:16px
+}
+button{
+ background:#3979e8;color:white;border:0;
+ border-radius:10px;padding:12px 18px;
+ font-size:15px;margin-top:10px
+}
+#answer{white-space:pre-wrap;line-height:1.8}
+.muted{color:#aebbd6;font-size:13px}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>AMIRI AI</h1>
+<div>دستیار هوشمند شما</div>
+</header>
+
+<main>
+
+<div class="card">
+<b>تنظیم کلید Gemini</b>
+<p class="muted">کلید API خود را وارد کنید. آن را با کسی شریک نسازید.</p>
+<input id="key" type="password" placeholder="Gemini API Key">
+<button onclick="saveKey()">ذخیره کلید</button>
+</div>
+
+<div class="card">
+<b>گفتگو با AMIRI AI</b>
+<p class="muted">پرسش خود را بنویسید یا عکس انتخاب کنید.</p>
+
+<textarea id="prompt" rows="4"
+placeholder="سلام! چه کمکی از دستم ساخته است؟"></textarea>
+
+<input id="photo" type="file" accept="image/*" style="margin-top:10px">
+
+<button onclick="ask()">ارسال پرسش</button>
+<button onclick="speak()" style="background:#53627f">خواندن پاسخ</button>
+
+<div id="status" class="muted"></div>
+<hr>
+<div id="answer"></div>
+</div>
+
+<div class="card">
+<b>درباره نسخه آزمایشی</b>
+<p class="muted">
+این نسخه شامل گفتگوی هوش مصنوعی و بررسی تصویر است.
+ساخت تصویر، حساب کاربری و تاریخچه ابری هنوز اضافه نشده است.
+</p>
+</div>
+
+</main>
+
+<script>
+const keyBox=document.getElementById('key');
+const promptBox=document.getElementById('prompt');
+const answer=document.getElementById('answer');
+const statusBox=document.getElementById('status');
+
+keyBox.value=localStorage.getItem('amiri_gemini_key')||'';
+
+function saveKey(){
+ localStorage.setItem('amiri_gemini_key',keyBox.value.trim());
+ statusBox.textContent='کلید در همین دستگاه ذخیره شد.';
+}
+
+async function ask(){
+
+ const key=keyBox.value.trim();
+ const prompt=promptBox.value.trim();
+ const file=document.getElementById('photo').files[0];
+
+ if(!key){
+  statusBox.textContent='ابتدا کلید Gemini را وارد کنید.';
+  return;
+ }
+
+ if(!prompt&&!file){
+  statusBox.textContent='لطفاً پرسش یا عکس اضافه کنید.';
+  return;
+ }
+
+ statusBox.textContent='در حال دریافت پاسخ...';
+ answer.textContent='';
+
+ try{
+
+  const parts=[];
+
+  if(prompt)parts.push({text:prompt});
+
+  if(file){
+
+   const data=await new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=()=>resolve(r.result.split(',')[1]);
+    r.onerror=reject;
+    r.readAsDataURL(file);
+   });
+
+   parts.push({
+    inline_data:{
+     mime_type:file.type,
+     data:data
+    }
+   });
+  }
+
+  const res=await fetch(
+   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(key),
+   {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:parts}]})
+   }
+  );
+
+  const json=await res.json();
+
+  if(!res.ok){
+   throw new Error(json.error?.message||'خطا در ارتباط با سرویس');
+  }
+
+  answer.textContent=
+   json.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')
+   ||'پاسخی دریافت نشد.';
+
+  statusBox.textContent='پاسخ آماده است.';
+
+ }catch(e){
+  statusBox.textContent='خطا: '+e.message;
+ }
+}
+
+function speak(){
+
+ if(!answer.textContent)return;
+
+ const u=new SpeechSynthesisUtterance(answer.textContent);
+ u.lang='fa-AF';
+ speechSynthesis.speak(u);
+
+}
+</script>
+
+</body>
+</html>
